@@ -3,7 +3,7 @@
 // small SMILES reader for molecules, a small LaTeX reader for maths, the layering of flow diagrams and the countries a
 // map can show. No model-written code ever runs: the overlay only draws these structures.
 import { z } from 'zod';
-import { checkUrl } from './safety.mjs';
+import { checkFetch, checkUrl } from './safety.mjs';
 import { COUNTRIES } from './countries.mjs';
 
 export const LIMITS = { beats: 12, marks: 40, points: 200, parts3d: 40, atoms: 120, photoBytes: 800_000, iconBytes: 64_000,
@@ -456,6 +456,9 @@ async function getChecked(url, { fetchImpl = fetch, max, accept }) {
   for (let hop = 0; ; hop++) {
     const v = checkUrl(at);
     if (v.level === 'block') throw new Error(`Blocked for safety: ${v.reason}`);
+    // Atlas (review H2): also by the addresses the name resolves to, as web_fetch does (a public name can point
+    // inside). Tests pass their own fetchImpl and skip the DNS step.
+    if (fetchImpl === fetch) { const d = await checkFetch(at); if (d.level === 'block') throw new Error(`Blocked for safety: ${d.reason}`); }
     res = await fetchImpl(at, { headers: { 'user-agent': 'Jarvis-Sidekick', accept }, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
     const next = res.status >= 300 && res.status < 400 && res.headers.get('location');
     if (!next) break;
@@ -476,7 +479,11 @@ async function imageData(url, opts) {
   return `data:${type};base64,${buf.toString('base64')}`;
 }
 /** A named thing's picture: its Wikipedia summary thumbnail (query), or a picture URL the model already found. */
+// Atlas (review H2): a picture URL the model chose is a request to a host the model chose, which an injected
+// instruction could use to carry data out. Only Wikipedia/Wikimedia pictures; anything else is shown by query.
+const PHOTO_HOSTS = /^(upload\.wikimedia\.org|commons\.wikimedia\.org|[a-z]{2,3}\.wikipedia\.org)$/i;
 export async function photoFor({ query, url }, { fetchImpl = fetch } = {}) {
+  if (url) { let h = ''; try { h = new URL(String(url)).hostname; } catch { /* not a link */ } if (!PHOTO_HOSTS.test(h)) throw new Error("Atlas shows pictures from Wikipedia only: give query (the thing's name) instead of url."); }
   if (url) return { src: await imageData(url, { fetchImpl, max: LIMITS.photoBytes }), credit: new URL(url).hostname.replace(/^www\./, '') };
   // Titles are case-sensitive after the first letter, which Wikipedia always capitalises.
   const title = String(query).trim().replace(/\s+/g, '_'), page = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.charAt(0).toUpperCase() + title.slice(1))}`;

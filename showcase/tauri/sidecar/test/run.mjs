@@ -6,6 +6,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INHERITED_SECRET } from '../mcp.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const FIRST = [
@@ -55,7 +56,9 @@ const order = [...FIRST.filter((f) => all.includes(f)), ...all.filter((f) => !FI
 for (const f of order) {
   // Each file gets its own home folder, so no test ever reads or migrates the real ~/.gg or ~/Jarvis.
   const data = mkdtempSync(path.join(os.tmpdir(), 'jarvis-test-'));
-  const r = spawnSync(process.execPath, [path.join(dir, f)], { stdio: 'inherit', env: { ...process.env, HOME: data, USERPROFILE: data } });
+  // Atlas: secret-looking variables never reach the tests, so results don't depend on who runs them.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !INHERITED_SECRET.test(k)));
+  const r = spawnSync(process.execPath, [path.join(dir, f)], { stdio: 'inherit', env: { ...env, HOME: data, USERPROFILE: data } });
   rmSync(data, { recursive: true, force: true });
   if (r.status !== 0) { console.error(`\n${f} failed`); process.exit(r.status ?? 1); }
 }

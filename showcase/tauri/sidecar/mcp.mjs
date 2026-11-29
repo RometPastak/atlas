@@ -24,12 +24,20 @@ export function importPaths({ home = os.homedir(), platform = process.platform, 
   return { gg: path.join(home, '.gg', 'mcp.json'), 'claude-desktop': claude };
 }
 
+// Atlas (review P3): gg's client starts a local server with {...process.env, ...config.env}, so a server would
+// inherit every key in Atlas's own environment (say, when Atlas was started from a terminal with keys exported).
+// Those are blanked for each local server; the server still gets the keys it was given for itself.
+export const INHERITED_SECRET = /(^|_)(KEY|KEYS|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|PAT|AUTH|COOKIE|SESSION_ID)(_|$)/i;
+export const blankedSecrets = (env = process.env) => Object.fromEntries(Object.keys(env).filter((k) => INHERITED_SECRET.test(k)).map((k) => [k, '']));
+
 /** A stored entry → gg's server config (secrets not filled in yet). */
-export function toConfig(name, e = {}) {
+export function toConfig(name, e = {}, { inherited = process.env } = {}) {
   const transport = e.type === 'sse' ? 'sse' : e.type === 'http' || e.type === 'streamable-http' ? 'http' : undefined;
+  const blank = e.command ? blankedSecrets(inherited) : {};
+  const env = e.env || Object.keys(blank).length ? { ...blank, ...(e.env ?? {}) } : null;
   return {
     name, ...(e.url ? { url: e.url } : {}), ...(e.command ? { command: e.command, args: Array.isArray(e.args) ? e.args.map(String) : [] } : {}),
-    ...(e.env ? { env: { ...e.env } } : {}), ...(e.headers ? { headers: { ...e.headers } } : {}), ...(transport ? { transport } : {}),
+    ...(env ? { env } : {}), ...(e.headers ? { headers: { ...e.headers } } : {}), ...(transport ? { transport } : {}),
     ...(e.oauth ? { oauth: e.oauth } : {}), enabled: e.enabled !== false,
   };
 }

@@ -408,8 +408,9 @@ await cp('CP-4 web: web_fetch blocks local addresses and reads a public page; we
     for (const x of r.slice(0, 3)) assert.match(text(x.result), /Blocked|blocked|not allowed|private|local/i, `local address refused: ${text(x.result)}`);
     assert.ok(!fetched.some((u) => /127\.0\.0\.1|localhost|192\.168/.test(u)), `nothing local was fetched: ${fetched}`);
     assert.match(text(r[3].result), /The operator agent takes long tasks\./, `a public page is read: ${text(r[3].result).slice(0, 300)}`);
-    assert.match(text(r[4].result), /Jarvis desktop assistant release notes/, `search results: ${text(r[4].result).slice(0, 300)}`);
-    assert.match(text(r[4].result), /https:\/\/example\.com\/jarvis-assistant/);
+    // Atlas (review P2): with no Anthropic side search there are no results, and no keyless engine is contacted.
+    assert.match(text(r[4].result), /No search results/, `search refused: ${text(r[4].result).slice(0, 300)}`);
+    assert.ok(!fetched.some((u) => /duckduckgo|brave\.com|bing\.com|google\.com/.test(u)), `no keyless engine was asked: ${fetched}`);
   } finally { globalThis.fetch = realFetch; }
 });
 

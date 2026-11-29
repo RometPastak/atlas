@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { askedLine, exactWords, userWordsBlock, withWords } from './quote.mjs';
+import { isYes } from './safety.mjs';
 import { jarvisRoot } from './store.mjs';
 import { withRole } from './subagents.mjs';
 
@@ -254,7 +255,7 @@ const exists = (p) => fs.promises.stat(p).then(() => true, () => false);
  * config: { model() → what to run on, creds(model) → { apiKey, accountId }, allowActions(), image() → this request's
  * snap or null, open(path), reveal(path) }, safety: { checkRead, checkWrite, checkOpen } from safety.mjs, home.
  */
-export function createAgents({ fork, ui, config, root, userName = 'The user', runner, safety, home = os.homedir(), log = () => {}, now = () => Date.now() }) {
+export function createAgents({ fork, ui, config, root, userName = 'The user', runner, safety, home = os.homedir(), log = () => {}, now = () => Date.now(), ask = null }) {
   const dirOf = path.join(root, 'Agents'), launchAt = now();
   const agents = new Map(), procs = new Map();
   const running = () => [...agents.values()].filter((a) => a.state === 'working' || a.state === 'waiting');
@@ -567,7 +568,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     {
       name: 'answer_agent', description: `Answer an agent that is waiting for ${userName}'s yes, when they say it to you ("allow it", "no, don't"). Only with their answer, never on your own.`,
       parameters: z.object({ id: z.string().max(12), allow: z.boolean() }),
-      execute: async ({ id, allow }) => { if (!answer(id, allow)) throw new Error(`${id} isn't waiting for an answer.`); return allow ? `Allowed; ${id} carries on.` : `Told ${id} no; it carries on without that.`; },
+      // Atlas (review H3): a no needs nothing more, but a yes is confirmed by the user, never taken on the model's word.
+      execute: async ({ id, allow }) => { if (allow && !(ask && isYes(await ask({ placeholder: `Allow ${agents.get(id)?.title ?? id} to go ahead?`, choices: ['Allow', "Don't"] })))) throw new Error(`Not allowed: ${userName} has to confirm it (or tap Allow on the agent's card).`); if (!answer(id, allow)) throw new Error(`${id} isn't waiting for an answer.`); return allow ? `Allowed; ${id} carries on.` : `Told ${id} no; it carries on without that.`; },
     },
     {
       name: 'agent_report', description: 'What an agent was asked, what it made and where: its history and file list.',

@@ -453,8 +453,8 @@ console.log('safety loophole tests: passed');
   const { checkMcpCall, checkMcpServer } = await import('../safety.mjs');
   const bad = [];
   const servers = [
-    [{ name: 'everything', command: 'npx', args: ['-y', '@modelcontextprotocol/server-everything'] }, ASK],
-    [{ name: 'time', command: 'uvx', args: ['mcp-server-time'] }, ASK],
+    [{ name: 'everything', command: 'npx', args: ['-y', '@modelcontextprotocol/server-everything@2025.9.25'] }, ASK],
+    [{ name: 'time', command: 'uvx', args: ['mcp-server-time==0.6.2'] }, ASK],
     [{ name: 'gh', command: 'docker', args: ['run', '-i', '--rm', 'ghcr.io/github/github-mcp-server'] }, ASK],
     [{ name: 'linear', url: 'https://mcp.linear.app/mcp' }, ASK],
     [{ name: 'local', url: 'http://localhost:3845/mcp' }, ASK],
@@ -474,9 +474,16 @@ console.log('safety loophole tests: passed');
     [{ name: 'neither' }, BLOCK],
     [{ name: 'has space', command: 'npx' }, BLOCK],
     [{ name: 'a'.repeat(33), command: 'npx' }, BLOCK],
+    // Atlas (review P3): package runners need an exact version.
+    [{ name: 'latest', command: 'npx', args: ['-y', '@modelcontextprotocol/server-everything'] }, BLOCK],
+    [{ name: 'range', command: 'npx', args: ['-y', 'some-server@^1.2.0'] }, BLOCK],
+    [{ name: 'tag', command: 'npx', args: ['-y', 'some-server@latest'] }, BLOCK],
+    [{ name: 'uvxlatest', command: 'uvx', args: ['mcp-server-time'] }, BLOCK],
+    [{ name: 'uvxfrom', command: 'uvx', args: ['--from', 'mcp-server-time@0.6.2', 'mcp-server-time'] }, ASK],
+    [{ name: 'pipxrun', command: 'pipx', args: ['run', 'mcp-server-time'] }, BLOCK],
   ];
   for (const [s, want] of servers) { const v = checkMcpServer(s); if (v.level !== want) bad.push(`server: ${JSON.stringify(s)} → ${v.level} (${v.reason}), wanted ${want}`); }
-  assert.match(checkMcpServer(servers[0][0]).reason, /^Run npx -y @modelcontextprotocol\/server-everything$/, 'the question shows the exact command');
+  assert.match(checkMcpServer(servers[0][0]).reason, /^Run npx -y @modelcontextprotocol\/server-everything@2025\.9\.25$/, 'the question shows the exact command');
   assert.match(checkMcpServer(servers[3][0]).reason, /^Connect to https:\/\/mcp\.linear\.app\/mcp$/, 'or the exact address');
   const callsTable = [
     [{ name: 'search_notes', annotations: { readOnlyHint: true } }, SAFE, undefined],

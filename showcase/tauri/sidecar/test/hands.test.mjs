@@ -74,9 +74,15 @@ assert.equal(calls().find((c) => c[0] === 'capture').length, 4, 'no preview thum
 await assert.rejects(tool('act_in_app').execute({ target: 'NoSuchAppJarvisTest', steps: [{ do: 'key', key: 'return' }] }, ctx), /no app called "NoSuchAppJarvisTest"/);
 await assert.rejects(tool('open').execute({ target: 'NoSuchAppJarvisTest' }, ctx), /no app called "NoSuchAppJarvisTest"/);
 
+// Atlas (review M5): naming the app to open with asks first, and a no opens nothing.
+const refused = await tool('open').execute({ target: 'example.invalid-tld-jarvis.test', app: 'NoSuchAppJarvisTest' }, ctx).catch((e) => String(e.message));
+assert.match(refused, /Test said no, so nothing was opened/, 'open with a named app asks first');
 // A bare web address opens as a link (in the app asked for), not as an app called "example.com".
-const opened = await tool('open').execute({ target: 'example.invalid-tld-jarvis.test', app: 'NoSuchAppJarvisTest' }, ctx).catch((e) => String(e.message));
+const asked = [];
+const { tools: yesTools } = createTools({ allowActions: () => true, ui: () => {}, ask: async (q) => { asked.push(q.placeholder); return 'yes'; }, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test' });
+const opened = await yesTools.find((t) => t.name === 'open').execute({ target: 'example.invalid-tld-jarvis.test', app: 'NoSuchAppJarvisTest' }, ctx).catch((e) => String(e.message));
 assert.match(opened, /no app called "NoSuchAppJarvisTest"/, 'treated as a link opened in the named app');
+assert.match(asked[0], /^Open https:\/\/example\.invalid-tld-jarvis\.test with NoSuchAppJarvisTest\?$/);
 
 // draw: a walkthrough waits for each click, and each next step is looked up only after it (the screen has changed).
 {
@@ -274,7 +280,8 @@ assert.match(opened, /no app called "NoSuchAppJarvisTest"/, 'treated as a link o
   await graph();
   // An app that doesn't exist, so the test never opens a real browser tab (it did, on every run): the drawing goes
   // as soon as the open is attempted.
-  await tool('open').execute({ target: 'https://example.invalid-tld-jarvis.test', app: 'NoSuchAppJarvisTest' }).catch(() => {});
+  // Atlas: by app name (no 'app' argument), since naming an app to open a link with now asks first.
+  await tool('open').execute({ target: 'NoSuchAppJarvisTest' }).catch(() => {});
   assert.equal(made.ink.describe(), '', 'so does opening a page');
   // A walkthrough waiting for a click: that click is the step, not the screen going away.
   made.nextTurn(); hold = true;

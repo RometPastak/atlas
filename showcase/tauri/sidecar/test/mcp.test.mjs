@@ -39,13 +39,13 @@ assert.deepEqual(mcp.status(), [], 'nothing saved yet');
 assert.equal(mcp.liveText(), '');
 
 // Adding: the key goes to the secret store, the file only says where it is.
-await mcp.add({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp'], secretEnv: { NOTES_TOKEN: 'tok-123456' } });
+await mcp.add({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'], secretEnv: { NOTES_TOKEN: 'tok-123456' } });
 await flushWrites();
 const saved = JSON.parse(fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8'));
-assert.deepEqual(saved.mcpServers.notes, { command: 'npx', args: ['-y', '@acme/notes-mcp'], enabled: true, env: { NOTES_TOKEN: SECRET_MARK } });
+assert.deepEqual(saved.mcpServers.notes, { command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'], enabled: true, env: { NOTES_TOKEN: SECRET_MARK } });
 assert.ok(!fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8').includes('tok-123456'), 'no secret in the file');
 assert.deepEqual(calls.find((c) => c[0] === 'connect' && c[1] === 'notes')[2], { NOTES_TOKEN: 'tok-123456' }, 'the client gets the real key');
-assert.deepEqual(mcp.status()[0], { name: 'notes', remote: false, where: 'npx -y @acme/notes-mcp', enabled: true, state: 'connected', toolCount: 2, error: null });
+assert.deepEqual(mcp.status()[0], { name: 'notes', remote: false, where: 'npx -y @acme/notes-mcp@1.0.0', enabled: true, state: 'connected', toolCount: 2, error: null });
 assert.equal(mcp.liveText(), '- notes: connected, 2 tools');
 
 // Tools: names without the mcp__server__ prefix, with schema and hints; a query narrows them; calls reach the server.
@@ -124,17 +124,17 @@ console.log('mcp ok');
 
   // Said no: nothing is asked for, nothing saved.
   answers = [null];
-  await assert.rejects(T.add_connection.execute({ name: 'notes2', command: 'npx', args: ['-y', '@acme/notes-mcp'], env_keys: ['NOTES_TOKEN'] }), /Ken said no/);
+  await assert.rejects(T.add_connection.execute({ name: 'notes2', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'], env_keys: ['NOTES_TOKEN'] }), /Ken said no/);
   assert.equal(asked.length, 1, 'asked even with Allow prompts skipped');
-  assert.match(asked[0].placeholder, /^Connect notes2\? Run npx -y @acme\/notes-mcp$/);
+  assert.match(asked[0].placeholder, /^Connect notes2\? Run npx -y @acme\/notes-mcp@1\.0\.0$/);
   assert.equal(m.has('notes2'), false);
 
   // Yes, then the key in a masked ask: saved to the store, never in the reply.
   asked.length = 0; answers = ['yes', 'tok-999'];
-  const out = await T.add_connection.execute({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp'], env_keys: ['NOTES_TOKEN'] }).catch((e) => e.message);
+  const out = await T.add_connection.execute({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'], env_keys: ['NOTES_TOKEN'] }).catch((e) => e.message);
   assert.match(out, /already a connection called notes/, 'names are unique');
   answers = ['yes', 'tok-999'];
-  const added = await T.add_connection.execute({ name: 'notes3', command: 'npx', args: ['-y', '@acme/notes-mcp'], env_keys: ['NOTES_TOKEN'] });
+  const added = await T.add_connection.execute({ name: 'notes3', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'], env_keys: ['NOTES_TOKEN'] });
   assert.match(added, /^Connected notes3: 1 tool\./);
   assert.equal(asked.at(-1).mask, true, 'the key is asked for masked');
   assert.match(asked.at(-1).prompt, /Paste the NOTES_TOKEN for notes3/);
@@ -142,12 +142,12 @@ console.log('mcp ok');
 
   // No key given: not added.
   answers = ['yes', ''];
-  await assert.rejects(T.add_connection.execute({ name: 'notes4', command: 'npx', args: ['x'], env_keys: ['K'] }), /didn't give the K/);
+  await assert.rejects(T.add_connection.execute({ name: 'notes4', command: 'npx', args: ['x@1.0.0'], env_keys: ['K'] }), /didn't give the K/);
   assert.equal(m.has('notes4'), false);
 
   // A server run on this computer is a command: not with commands switched off (a remote one is fine).
   const off = Object.fromEntries(createMcpTools({ mcp: m, ask, isYes, allowActions: () => false, userName: 'Ken', checkCall: checkMcpCall }).map((t) => [t.name, t]));
-  await assert.rejects(off.add_connection.execute({ name: 'local1', command: 'npx', args: ['x'] }), /commands are switched off/);
+  await assert.rejects(off.add_connection.execute({ name: 'local1', command: 'npx', args: ['x@1.0.0'] }), /commands are switched off/);
 
   // Blocked ones never ask.
   asked.length = 0;
@@ -167,7 +167,7 @@ console.log('mcp ok');
   assert.ok(!fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8').includes('Bearer x'), 'the imported header is a secret');
 
   // Tools and calls.
-  await m.add({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp'] });
+  await m.add({ name: 'notes', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'] });
   assert.match(await T.connection_tools.execute({ server: 'notes' }), /- search_notes \[read-only\]: search_notes things\n {2}args: \{"type":"object"\}/);
   asked.length = 0;
   assert.equal(await T.use_connection.execute({ server: 'notes', tool: 'search_notes', args: '{"q":"a"}' }), 'ran search_notes {"q":"a"}');
@@ -183,4 +183,16 @@ console.log('mcp ok');
   assert.equal(await T.remove_connection.execute({ name: 'notes3' }), 'Removed notes3.');
   assert.equal(m.has('notes3'), false);
   console.log('mcp tools ok');
+}
+
+// Atlas (review P3): a local server never inherits Atlas's own keys; it keeps what it was given for itself.
+{
+  const { blankedSecrets, toConfig } = await import('../mcp.mjs');
+  const inherited = { PATH: '/usr/bin', HOME: '/h', OPENAI_API_KEY: 'sk-x', GH_TOKEN: 'g', AWS_SECRET_ACCESS_KEY: 's', CLAUDE_CODE_OAUTH_TOKEN: 't', ANTHROPIC_BASE_URL: 'https://a' };
+  assert.deepEqual(blankedSecrets(inherited), { OPENAI_API_KEY: '', GH_TOKEN: '', AWS_SECRET_ACCESS_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '' });
+  const local = toConfig('n', { command: 'npx', args: ['-y', 'x@1.0.0'], env: { NOTES_TOKEN: 'mine' } }, { inherited });
+  assert.deepEqual(local.env, { OPENAI_API_KEY: '', GH_TOKEN: '', AWS_SECRET_ACCESS_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '', NOTES_TOKEN: 'mine' }, 'blanked, own key kept');
+  assert.equal(toConfig('r', { url: 'https://mcp.example.com/' }, { inherited }).env, undefined, 'a remote server gets no env at all');
+  assert.equal(toConfig('c', { command: 'x' }, { inherited: { PATH: '/usr/bin' } }).env, undefined, 'nothing to blank, nothing added');
+  console.log('mcp env scrub tests: passed');
 }

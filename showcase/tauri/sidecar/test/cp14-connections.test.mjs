@@ -92,7 +92,7 @@ const T = toolsOf(mcp);
   // A command server with actions off: refused before any ask or start.
   const off = toolsOf(mcp, { allowActions: () => false });
   asked = [];
-  await assert.rejects(off.add_connection.execute({ name: 'local1', command: 'npx', args: ['-y', '@acme/notes-mcp'] }), /commands are switched off[^]*Allow File Edits & Commands/, 'CP-14 command refused with actions off');
+  await assert.rejects(off.add_connection.execute({ name: 'local1', command: 'npx', args: ['-y', '@acme/notes-mcp@1.0.0'] }), /commands are switched off[^]*Allow File Edits & Commands/, 'CP-14 command refused with actions off');
   assert.equal(asked.length, 0, 'CP-14 never asked');
   assert.equal(mcp.has('local1'), false);
   // A remote one is still fine with actions off.

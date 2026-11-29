@@ -237,6 +237,8 @@ export function sideSearchFor(route) {
 }
 // Every request and redirect hop of web_fetch goes through safety.mjs, by name and by the addresses it resolves to.
 export const guardFetch = async (url) => { const v = await checkFetch(url); return v.level === BLOCK ? `Blocked for safety: ${v.reason}` : null; };
+// Atlas (review P2): GG Coder's web search may use only hosts on this list; empty means no keyless engines at all.
+export const NO_KEYLESS_SEARCH = Object.freeze({ mode: 'allowlist', allow: Object.freeze([]) });
 
 // Tools run in parallel, but the overlay shows one yes/no at a time: a second one replaced the first and answered it
 // no, so the model retried and asked again. Yes/no questions wait their turn; one cancelled while waiting never shows.
@@ -262,6 +264,20 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // readOnly: folders write_file and run_command never change (the second brain's _raw, safety.mjs).
   const at = (p) => resolveAt(p, fileDir() || workdir);
   const where = workdir === HOME ? "the user's home folder" : `its working folder (${workdir})`;
+  // Atlas (review H2): web_fetch asks once per site per session (redirect hops and llms.txt probes included), then
+  // remembers the yes; a no is the tool's answer. Always asked, Skip Allow or not: the URL itself can carry data out.
+  const sitesOk = new Set();
+  const guardSite = async (url) => {
+    const blocked = await guardFetch(url);
+    if (blocked) return blocked;
+    let u; try { u = new URL(String(url)); } catch { return 'Blocked for safety: not a web address.'; }
+    const host = u.hostname.toLowerCase();
+    if (sitesOk.has(host)) return null;
+    const data = u.search.length > 1 ? ` The link carries ${u.search.length - 1} characters after the "?".` : '';
+    if (!isYes(await ask({ placeholder: `Read ${host}?${data}`, choices: ['Read it', "Don't"] }))) return `${userName} said no to reading ${host}.`;
+    sitesOk.add(host);
+    return null;
+  };
   let axNudged = 0;
   let lastShot = null; // how the latest screenshot's pixels map to screen points (see pointing.mjs)
   let lastRead = null; // { win, controls } from the latest read_window, to catch ids that went stale
@@ -1028,12 +1044,16 @@ A drawing stays until the user clears it or the window changes; your next drawin
         return out;
       },
     },
-    // GG Coder's own web tools: search with a side search or keyless engines, pages as Markdown with offset to read on.
-    createWebSearchTool(undefined, async (req) => {
+    // GG Coder's own web tools: search with a side search, pages as Markdown with offset to read on.
+    // Atlas (review P2): search goes only to Anthropic's side search. An empty allowlist stops GG Coder's fallback
+    // to keyless engines (DuckDuckGo, Brave, Bing, Google) when the side search is unavailable or fails.
+    createWebSearchTool(() => NO_KEYLESS_SEARCH, async (req) => {
       const side = sideSearchFor(await Promise.resolve().then(sideSearch).catch(() => null));
       return side ? side(req) : null;
     }),
-    createWebFetchTool(undefined, { guardUrl: guardFetch }),
+    // Atlas (review H2): fetching a page tells that site the whole URL, which an injected instruction could fill
+    // with what Atlas has read. Ask once per site per session; every hop is still checked by guardFetch.
+    createWebFetchTool(undefined, { guardUrl: guardSite }),
     {
       name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the default browser; set app to open one in a particular browser or app (e.g. app "Safari" when the user says "in Safari").',
       parameters: z.object({ target: z.string(), app: z.string().optional() }),
@@ -1044,6 +1064,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t) && !/\.app$/i.test(t)) t = `https://${t}`;
         const isFile = /^[~/.]/.test(t) && await fs.stat(expand(t)).then((s) => s.isFile() && (s.mode & 0o111) !== 0, () => false);
         allowed(checkOpen(t, HOME, { executable: isFile }));
+        // Atlas (review M5): naming the app to open something with can point at any program, so it asks first.
+        if (app && !isYes(await ask({ placeholder: `Open ${t} with ${String(app).slice(0, 80)}?`, choices: ['Open', "Don't"] }))) throw new Error(`${userName} said no, so nothing was opened.`);
         agentChangesScreen();
         lastRead = null; // an app or page comes to the front: act_in_app's "front" isn't the window read before any more
         // mailto: has no //, but it's a link too (it used to be taken for an app name and fail).
@@ -1144,7 +1166,10 @@ A drawing stays until the user clears it or the window changes; your next drawin
         title: z.string().min(1).max(60), brief: z.string().min(1).max(8000), due: z.string().max(40), repeat: z.string().max(60).optional(),
         type: z.enum(['maker', 'researcher', 'organizer']).optional(), returns: z.enum(['files', 'answer']).optional(), subagent: z.string().max(40).optional(),
       }),
-      execute: async (args) => {
+      execute: async (args, ctx) => {
+        // Atlas (review H3): a routine runs on its own later, so it is always asked, Skip Allow or not.
+        const when = `${args.due}${args.repeat ? `, then ${args.repeat}` : ''}`;
+        if (!isYes(await ask({ placeholder: `Schedule "${args.title}" (${when})? ${args.brief.slice(0, 140)}`, choices: ['Schedule', "Don't"] }, ctx?.signal))) throw new Error(`${userName} said no, so nothing was scheduled.`);
         const j = await addJob(args);
         jobs.changed(j);
         return `Scheduled ${j.id} "${j.title}": first run ${fmtWhen(j.due)}${j.repeat ? `, then ${repeatLabel(j.repeat)}` : ''}. It shows on the Abilities page's Routines tab.${allowActions() ? '' : ' Agents need "Allow File Edits & Commands", which is off: tell them it won\'t run until they turn it on.'}`;
@@ -1187,6 +1212,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
       description: `Install a skill (a SKILL.md how-to, often with reference files) when ${userName} asks to add or install one. source: what they gave: a GitHub repo, folder or file link, a skills.sh page, owner/repo, or "npx skills add owner/repo". Given only a name ("the frontend-design skill"), search the web for it (skills.sh or GitHub) and pass its link. skill: which one when a repo has several (the result lists them; ask ${userName} which, unless they said), or "all". It always asks ${userName} first, says where it comes from, and refuses one with unsafe instructions. Installed skills sit with the learned ones: use them with use_skill.`,
       parameters: z.object({ source: z.string().min(3).max(400), skill: z.string().max(80).optional() }),
       execute: async ({ source, skill }, ctx) => {
+        // Atlas (review M9): asked before anything is downloaded, not only before it is saved.
+        if (!isYes(await ask({ placeholder: `Look up the skill at ${String(source).slice(0, 160)}?`, choices: ['Look it up', "Don't"] }, ctx?.signal))) throw new Error(`${userName} said no, so nothing was downloaded.`);
         const got = await (skills.fetch ?? fetchSkills)(source, { pick: skill || null });
         if (got.choices) return `${got.from} has ${got.choices.length} skills: ${got.choices.join(', ')}. Ask ${userName} which to install (or all of them), then call install_skill again with skill.`;
         const list = got.skills;
@@ -1211,7 +1238,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
       name: 'save_skill',
       description: `Save how to do something as a skill, so next time you can follow it: when ${userName} says "remember how to do this" (or "save that as a skill"), or when a skill you used had a step that was wrong or missing (save it again under the same name, corrected). name: 2 to 5 words; the same name replaces that skill. description: one line saying when to use it. steps: short numbered steps that worked, with the exact app, menu, site or command names, and no passwords, keys or personal details.`,
       parameters: z.object({ name: z.string().min(1).max(60), description: z.string().min(1).max(200), steps: z.string().min(1).max(6000) }),
-      execute: async (args) => {
+      execute: async (args, ctx) => {
+        // Atlas (review M3): a skill is instructions followed later, so saving one is always asked.
+        if (!isYes(await ask({ placeholder: `Save the skill "${args.name}"? ${args.description.slice(0, 140)}`, choices: ['Save', "Don't"] }, ctx?.signal))) throw new Error(`${userName} said no, so the skill wasn't saved.`);
         const s = await saveSkill(args);
         skills.changed?.(s);
         return `${s.created ? 'Learned' : 'Updated'} the skill ${s.slug}. It shows on the Abilities page's Skills tab.`;

@@ -23,6 +23,9 @@ const SECRET = [
   // Linux: GNOME's keyring and KDE's wallet, pass, the NSS certificate store and Firefox's saved logins and cookies.
   /(^|\/)\.local\/share\/(keyrings|kwalletd)(\/|$)/, /(^|\/)\.password-store(\/|$)/, /(^|\/)\.pki(\/|$)/,
   /(^|\/)\.mozilla\/.*\/(cookies\.sqlite|logins\.json|key4\.db|cert9\.db)$/,
+  // Atlas (review H2): other AI tools' sign-ins and MCP keys.
+  /(^|\/)\.claude\/\.credentials\.json$/, /(^|\/)\.claude\.json$/, /(^|\/)\.codex\/auth\.json$/, /(^|\/)\.gemini(\/|$)/,
+  /(^|\/)\.gg\/mcp-auth\.json$/, /(^|\/)Library\/Application Support\/Claude\/claude_desktop_config\.json$/,
 ];
 // Other apps' private data and synced libraries: reading these sets off macOS privacy prompts.
 const PRIVATE = [
@@ -41,6 +44,9 @@ const NO_WRITE = [
   /(^|\/)\.config\/(autostart|autostart-scripts|systemd|environment\.d|plasma-workspace\/(env|shutdown))(\/|$)/,
   /(^|\/)\.local\/share\/(systemd|dbus-1|applications|kservices[56]?)(\/|$)/, /\.desktop$/i,
   /(^|\/)\.(xprofile|xinitrc|xsession|xsessionrc|pam_environment|bash_login|bash_logout)$/,
+  // Atlas (review M2): more places whose contents run on their own later (hooks, startup scripts, git config).
+  /(^|\/)\.claude(\/|$)/, /(^|\/)\.claude\.json$/, /(^|\/)\.codex(\/|$)/, /(^|\/)\.gemini(\/|$)/, /(^|\/)\.config\/git(\/|$)/,
+  /(^|\/)\.oh-my-zsh(\/|$)/, /(^|\/)\.ipython(\/|$)/, /(^|\/)\.vim(\/|$)/, /(^|\/)\.config\/nvim(\/|$)/, /\.pth$/,
 ];
 const SYSTEM_ROOTS = ['/System', '/usr', '/bin', '/sbin', '/etc', '/private', '/Library', '/Applications', '/var', '/opt', '/cores'];
 
@@ -545,7 +551,8 @@ export function checkLink(url) {
 }
 
 /** A yes from the user, typed or spoken. */
-export const isYes = (text) => /^\s*(y|yes|yeah|yep|yup|ok|okay|sure|go|go ahead|do it|run it|allow|confirm)\b/i.test(String(text ?? ''));
+// Atlas: `true` counts as yes too (test fakes answer with it; the overlay sends "yes" for the first choice).
+export const isYes = (text) => text === true || /^\s*(y|yes|yeah|yep|yup|ok|okay|sure|go|go ahead|do it|run it|allow|confirm)\b/i.test(String(text ?? ''));
 
 // ---------- drawing on screen ----------
 
@@ -623,8 +630,17 @@ export function checkMcpServer({ name, command, args = [], url } = {}) {
   const prog = slash(command).split('/').pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
   if (MCP_NO_RUN.has(prog)) return verdict(BLOCK, `${prog} can run anything, so it can't start a connection. Use the server's own command (npx, uvx, docker or its program).`);
   if (all.slice(1).some((a) => INLINE_CODE.has(a.toLowerCase()))) return verdict(BLOCK, 'Inline code in the arguments is blocked; use the server\'s own package or program.');
+  // Atlas (review P3): a package runner fetches and runs whatever is newest on every start, so what runs later is
+  // not what was checked when it was added. Only an exact version is accepted (name@1.2.3, or name==1.2.3 for uvx).
+  if (PKG_RUNNERS.has(prog)) {
+    const rest = all.slice(1), from = rest.indexOf('--from');
+    const pkg = from >= 0 ? rest[from + 1] : rest.find((a) => !a.startsWith('-') && a !== 'run');
+    if (!pkg || !PINNED_PKG.test(pkg)) return verdict(BLOCK, `${prog} would download and run the newest ${pkg || 'package'} every time it starts. Pin an exact version (for example ${String(pkg || 'name').replace(/@[^/@]*$/, '')}@1.2.3).`);
+  }
   return verdict(ASK, `Run ${all.join(' ').slice(0, 300)}`);
 }
+const PKG_RUNNERS = new Set(['npx', 'pnpx', 'bunx', 'uvx', 'pipx']);
+const PINNED_PKG = /^(@[\w.-]+\/)?[\w.-]+(@|==)\d+\.\d+\.\d+([-+][\w.-]+)?$/;
 
 // Verbs that act on the world: a tool named like this always asks, whatever the server says about it.
 const MCP_RISKY = /(?:^|_)(send|delete|remove|destroy|erase|wipe|drop|purge|truncate|pay|purchase|buy|charge|transfer|withdraw|refund|publish|post|tweet|reply|forward|invite|share|cancel|revoke|unsubscribe|deploy|kill|terminate)(?:_|$)/;

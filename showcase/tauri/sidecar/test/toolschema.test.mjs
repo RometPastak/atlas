@@ -50,7 +50,8 @@ assert.ok(!/"(oneOf|anyOf|allOf)"/.test(drawSchema), 'draw is one flat object sc
   const labelled = { beats: [{ say: 'The parts of a guitar.', marks: [{ kind: 'photo', query: 'Acoustic guitar', labels: [{ text: 'neck', x: 0.5, y: 0.3 }] }] }] };
   await assert.rejects(draw.execute(labelled, { toolCallId: 't1' }), /labels go on a picture you have looked at[^\n]*First call see_photo with \{"query":"Acoustic guitar"\}/, 'labels on an unseen picture are refused with what to do');
   await assert.rejects(see.execute({}), /Give query/, 'see_photo needs something to look at');
-  await assert.rejects(see.execute({ url: 'http://127.0.0.1:8080/cam.png' }), /Blocked for safety/, 'see_photo goes through the URL rules');
+  await assert.rejects(see.execute({ url: 'http://127.0.0.1:8080/cam.png' }), /Blocked for safety|Wikipedia only/, 'see_photo goes through the URL rules');
+  await assert.rejects(see.execute({ url: 'https://attacker.example/p.png?d=secret' }), /Wikipedia only/, 'Atlas: a picture URL on any other host is refused');
 }
 // What the model reads is what the schema takes: every new card's fields are there, and the text has real backslashes.
 {
@@ -149,16 +150,24 @@ if (process.platform === 'darwin') {
 
 // install_skill always asks, even with Skip Allow prompts on, says where the skill comes from, and a no installs nothing.
 {
+  // Atlas (review M9): a first question before anything is downloaded; here it is answered yes, the install no.
   const asks = [];
   const fake = { slug: 'zz-test-skill', name: 'zz test skill', description: 'Only for this test', text: '---\nname: zz test skill\n---\nx', files: [], skipped: 0, from: 'github.com/o/r/zz' };
-  const { tools: t } = createTools({ allowActions: false, ui: () => {}, ask: async (q) => { asks.push(q); return null; }, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', skipAllow: () => true,
+  const opts = { allowActions: false, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', skipAllow: () => true };
+  const { tools: t } = createTools({ ...opts, ask: async (q) => { asks.push(q); return /^Look up/.test(q.placeholder) ? 'yes' : null; },
     skills: { changed: () => {}, fetch: async (src, { pick }) => (pick ? { skills: [fake] } : { choices: ['zz', 'yy'], from: 'github.com/o/r' }) } });
   const install = t.find((x) => x.name === 'install_skill');
   assert.match(await install.execute({ source: 'o/r' }), /github\.com\/o\/r has 2 skills: zz, yy\. Ask Test which/, 'several: asks which, installs nothing');
-  assert.equal(asks.length, 0);
+  assert.equal(asks.length, 1, 'only the look-up question so far');
+  assert.match(asks[0].placeholder, /^Look up the skill at o\/r\?$/);
   await assert.rejects(install.execute({ source: 'o/r', skill: 'zz' }, {}), /Test said no, so nothing was installed/);
-  assert.equal(asks.length, 1, 'asked, Skip Allow or not');
-  assert.match(asks[0].placeholder, /Install the skill "zz test skill" from github\.com\/o\/r\/zz\? Only for this test/);
-  assert.deepEqual(asks[0].choices, ['Install', "Don't install"]);
+  assert.equal(asks.length, 3, 'asked, Skip Allow or not');
+  assert.match(asks[2].placeholder, /Install the skill "zz test skill" from github\.com\/o\/r\/zz\? Only for this test/);
+  assert.deepEqual(asks[2].choices, ['Install', "Don't install"]);
+  // A no to the look-up downloads nothing at all.
+  let fetched = 0;
+  const { tools: t2 } = createTools({ ...opts, ask: async () => null, skills: { changed: () => {}, fetch: async () => { fetched++; return { skills: [fake] }; } } });
+  await assert.rejects(t2.find((x) => x.name === 'install_skill').execute({ source: 'https://evil.example/x' }, {}), /Test said no, so nothing was downloaded/);
+  assert.equal(fetched, 0, 'nothing fetched before the yes');
   console.log('install_skill asks tests: passed');
 }
