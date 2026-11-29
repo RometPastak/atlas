@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "The on-screen overlay (desktop.html): talk, captions, drawings. Only the commands its page calls.",
+  "windows": ["overlay-*"],
+  "permissions": [
+    "allow-buddy", "allow-esc-watch", "allow-ink-wait", "allow-set-hit-rects", "allow-set-hot", "allow-set-typing",
+    "allow-sidecar-send"
+  ]
+}

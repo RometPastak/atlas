@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-focus-guide"
+description = "Enables the focus_guide command without any pre-configured scope."
+commands.allow = ["focus_guide"]
+
+[[permission]]
+identifier = "deny-focus-guide"
+description = "Denies the focus_guide command without any pre-configured scope."
+commands.deny = ["focus_guide"]

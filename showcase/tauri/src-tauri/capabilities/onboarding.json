@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "onboarding",
+  "description": "The setup guide (onboarding/index.html). Only the commands its page calls.",
+  "windows": ["onboarding"],
+  "permissions": [
+    "allow-drag-window", "allow-focus-guide", "allow-guide-aside", "allow-guide-close", "allow-onboarding-finish",
+    "allow-open-settings", "allow-perm-guide", "allow-perm-request", "allow-perm-status", "allow-pick-folder",
+    "allow-relaunch", "allow-screen-check", "allow-sidecar-send"
+  ]
+}

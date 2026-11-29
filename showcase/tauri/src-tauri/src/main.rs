@@ -323,8 +323,45 @@ fn to_sidekick_buddy(app: &AppHandle, msg: &Value) {
     }
 }
 
+// Atlas (modified 2026-11-29, security review H1): each window may send the agent only the message types its own
+// page sends. A script injected into the overlay can then no longer flip settings (allow actions, keys, sign-ins),
+// which only the setup guide and the panel send. Lists are the page's own `type:` literals that the sidecar handles.
+const OVERLAY_TYPES: &[&str] = &[
+    "agent_answer", "agent_dismiss", "agent_folder", "agent_open", "agent_stop", "answer", "auto_listen", "card_image",
+    "draw_done", "draw_started", "draw_wait_done", "ink_action", "ink_cleared", "ink_closed", "ink_pinned", "list_card",
+    "list_toggle", "listen_cancel", "live_hangup", "menu", "open_link", "quiz_done", "reply_said", "ui_ready",
+];
+const PANEL_TYPES: &[&str] = &[
+    "copy_bind", "copy_problem", "menu", "panel_key", "panel_local_add", "panel_open", "secondbrain", "text",
+];
+const ONBOARDING_TYPES: &[&str] = &[
+    "answer", "chat_answer", "chat_forget", "chat_skip", "chat_start", "cli", "copy_bind", "copy_problem", "ob_apikey",
+    "ob_autolisten", "ob_brain", "ob_done", "ob_files", "ob_geminivoice", "ob_hello", "ob_lite", "ob_livevoice", "ob_login",
+    "ob_login_cancel", "ob_look", "ob_replies", "ob_showcase", "ob_showcase_stop", "ob_showcase_warm", "ob_size", "ob_step",
+    "ob_studiocheck", "ob_studiovoice", "ob_tts", "ob_voice_model", "ob_voicemode", "ob_wake", "open_link", "set_actions",
+    "set_keys", "set_login", "text",
+];
+
+/// Whether `label`'s page may send `msg` to the agent. The overlay's only menu item is "stop" (Esc / hide).
+fn sidecar_msg_allowed(label: &str, msg: &Value) -> bool {
+    let Some(ty) = msg.get("type").and_then(Value::as_str) else { return false };
+    if label.starts_with("overlay-") {
+        OVERLAY_TYPES.contains(&ty) && (ty != "menu" || msg.get("id").and_then(Value::as_str) == Some("stop"))
+    } else if label == PANEL_LABEL {
+        PANEL_TYPES.contains(&ty)
+    } else if label == ONBOARDING_LABEL {
+        ONBOARDING_TYPES.contains(&ty)
+    } else {
+        false
+    }
+}
+
 #[tauri::command]
-fn sidecar_send(app: AppHandle, msg: Value) {
+fn sidecar_send(app: AppHandle, window: WebviewWindow, msg: Value) {
+    if !sidecar_msg_allowed(window.label(), &msg) {
+        eprintln!("refused a {:?} message from window {:?}", msg.get("type"), window.label());
+        return;
+    }
     to_sidecar(&app, &msg);
 }
 
@@ -2044,6 +2081,21 @@ mod tests {
         assert_eq!(log_path(&home, "sidekick.log"), Some(logs.join("sidekick.log")), "never falls back to ~/.gg");
         assert!(logs.is_dir(), "the logs folder is made");
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn each_window_sends_only_its_own_message_types() {
+        let m = |v: Value| v;
+        assert!(sidecar_msg_allowed("overlay-0-0", &m(json!({"type": "answer", "id": 1, "yes": true}))));
+        assert!(sidecar_msg_allowed("overlay-3-1", &m(json!({"type": "menu", "id": "stop", "via": "esc"}))));
+        assert!(!sidecar_msg_allowed("overlay-0-0", &m(json!({"type": "menu", "id": "actions"}))), "overlay can't toggle actions");
+        assert!(!sidecar_msg_allowed("overlay-0-0", &m(json!({"type": "set_actions", "on": true}))));
+        assert!(!sidecar_msg_allowed("overlay-0-0", &m(json!({"type": "set_keys"}))));
+        assert!(sidecar_msg_allowed(PANEL_LABEL, &m(json!({"type": "menu", "id": "skipallow"}))));
+        assert!(!sidecar_msg_allowed(PANEL_LABEL, &m(json!({"type": "set_login"}))));
+        assert!(sidecar_msg_allowed(ONBOARDING_LABEL, &m(json!({"type": "set_actions", "on": false}))));
+        assert!(!sidecar_msg_allowed("somewhere-else", &m(json!({"type": "answer"}))), "unknown windows send nothing");
+        assert!(!sidecar_msg_allowed("overlay-0-0", &m(json!({"id": "stop"}))), "a message needs a type");
     }
 
     #[test]

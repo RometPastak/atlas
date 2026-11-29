@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guide-aside"
+description = "Enables the guide_aside command without any pre-configured scope."
+commands.allow = ["guide_aside"]
+
+[[permission]]
+identifier = "deny-guide-aside"
+description = "Denies the guide_aside command without any pre-configured scope."
+commands.deny = ["guide_aside"]

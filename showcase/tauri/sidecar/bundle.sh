@@ -4,10 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # esbuild: $ESBUILD, then PATH, then the one `npm ci` installs here (a devDependency).
+# Atlas (review M12): the lockfile's esbuild first; PATH only if it isn't installed. ESBUILD still overrides.
 ES="${ESBUILD:-}"
 if [ -z "$ES" ]; then
-  ES="$(command -v esbuild || true)"
-  [ -n "$ES" ] || { [ -x node_modules/.bin/esbuild ] && ES=node_modules/.bin/esbuild; } || true
+  if [ -x node_modules/.bin/esbuild ]; then ES=node_modules/.bin/esbuild; else ES="$(command -v esbuild || true)"; fi
 fi
 [ -x "$ES" ] || { echo "esbuild not found; set ESBUILD=/path/to/esbuild" >&2; exit 1; }
 rm -rf dist && mkdir -p dist/node_modules

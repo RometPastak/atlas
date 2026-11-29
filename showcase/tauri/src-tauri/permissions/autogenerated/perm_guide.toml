@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-perm-guide"
+description = "Enables the perm_guide command without any pre-configured scope."
+commands.allow = ["perm_guide"]
+
+[[permission]]
+identifier = "deny-perm-guide"
+description = "Denies the perm_guide command without any pre-configured scope."
+commands.deny = ["perm_guide"]
