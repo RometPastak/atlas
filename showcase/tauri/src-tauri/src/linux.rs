@@ -49,7 +49,7 @@ pub(crate) fn init() {
         if env("DISPLAY").is_some_and(|d| !d.is_empty()) {
             std::env::set_var("GDK_BACKEND", "x11");
         } else {
-            eprintln!("Jarvis needs XWayland on a Wayland session (no DISPLAY is set): windows can't be placed or kept on top without it");
+            eprintln!("Atlas needs XWayland on a Wayland session (no DISPLAY is set): windows can't be placed or kept on top without it");
         }
     }
 }

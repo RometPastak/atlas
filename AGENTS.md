@@ -6,7 +6,7 @@ agent (`showcase/tauri/sidecar`), shared browser JS in `showcase/jarvis`, macOS 
 (`src-tauri/voice-win`, Rust + Parakeet; `--transcribe <wav>` and `--test-audio <wav>` test speech without a
 Windows PC, see the top of its `main.rs`) and hands (`src-tauri/hands-win`, the twin of `hands/main.swift`: same
 commands and JSON, over Win32, UI Automation and Windows OCR). Only hands-win's `logic.rs` builds off Windows, so
-`cargo test` there runs its checks anywhere; `jarvis-hands --smoke` drives Notepad on a real Windows desktop (CI).
+`cargo test` there runs its checks anywhere; `atlas-hands --smoke` drives Notepad on a real Windows desktop (CI).
 From a Mac, `cargo xwin check --target x86_64-pc-windows-msvc` type-checks the Windows code with the real SDK.
 
 Linux (beta) uses the same voice helper (`voice-win` builds for Linux too: ALSA mic, talk keys over X11, and a

@@ -1,5 +1,5 @@
 // On macOS, compiles the Swift helpers into the sidecar paths Tauri bundles (externalBin):
-// jarvis-voice (talk chord + speech) and jarvis-hands (window capture, reading and controlling apps).
+// atlas-voice (talk chord + speech) and atlas-hands (window capture, reading and controlling apps).
 fn main() {
     #[cfg(target_os = "macos")]
     {

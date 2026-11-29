@@ -211,11 +211,11 @@ jobs:
           if (-not $app) { throw 'jarvis.exe is not where the installer puts it' }
           $dir = $app.DirectoryName
           "Installed in $dir"
-          $missing = @('jarvis-node.exe', 'jarvis-voice.exe', 'jarvis-hands.exe', 'sidecar/sidekick.mjs', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') | Where-Object { -not (Test-Path (Join-Path $dir $_)) }
+          $missing = @('atlas-node.exe', 'atlas-voice.exe', 'atlas-hands.exe', 'sidecar/sidekick.mjs', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') | Where-Object { -not (Test-Path (Join-Path $dir $_)) }
           if ($missing) { throw "The installed app is missing: $($missing -join ', ')" }
-          & (Join-Path $dir 'jarvis-hands.exe') --self-test
+          & (Join-Path $dir 'atlas-hands.exe') --self-test
           if ($LASTEXITCODE) { throw "The installed hands helper failed its self-test ($LASTEXITCODE)" }
-          $perms = & (Join-Path $dir 'jarvis-voice.exe') --perms
+          $perms = & (Join-Path $dir 'atlas-voice.exe') --perms
           if (-not ($perms -match '"type":"perms"')) { throw "The installed voice helper didn't start: $perms" }
           # Voice off so the first run doesn't download the voice model.
           $data = Join-Path $env:RUNNER_TEMP 'jarvis-installed'

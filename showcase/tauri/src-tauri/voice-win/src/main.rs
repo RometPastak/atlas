@@ -10,12 +10,12 @@
 // pause. With the wake word on, the mic stays open between takes and each thing said is read once, on this PC, for
 // "Hey Jarvis" (wake.rs); hearing it starts a hands-free take. Exits when stdin closes.
 //
-// jarvis-voice --model <dir> [--chord control,option]   normal use (Jarvis starts it)
-// jarvis-voice --perms                                   prints {"type":"perms","mic":…}
-// jarvis-voice --devices                                 prints {"type":"devices",…}: every mic, the default, formats
-// jarvis-voice --model <dir> --transcribe <wav>          dev: transcribe a file and exit
-// jarvis-voice --model <dir> --test-audio <wav>          dev: a file stands in for the mic ({"cmd":"listen"} starts)
-// jarvis-voice --model <dir> --test-audio <wav> --wake   dev: the same with the wake word on, so "Hey Jarvis" starts
+// atlas-voice --model <dir> [--chord control,option]   normal use (Jarvis starts it)
+// atlas-voice --perms                                   prints {"type":"perms","mic":…}
+// atlas-voice --devices                                 prints {"type":"devices",…}: every mic, the default, formats
+// atlas-voice --model <dir> --transcribe <wav>          dev: transcribe a file and exit
+// atlas-voice --model <dir> --test-audio <wav>          dev: a file stands in for the mic ({"cmd":"listen"} starts)
+// atlas-voice --model <dir> --test-audio <wav> --wake   dev: the same with the wake word on, so "Hey Jarvis" starts
 //                                                         a take (tests/wake_e2e.rs runs it on a spoken recording)
 
 mod audio;
@@ -77,7 +77,7 @@ fn load_model(dir: &Path) -> Result<ParakeetTDT, String> {
     // Half the cores: quick enough to read a minute of speech in a second or two, without starving the PC.
     let threads = thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(2).clamp(1, 8);
     let t0 = Instant::now();
-    let env = parakeet_rs::ort::init().with_name("jarvis-voice").build().map_err(|e| e.to_string())?;
+    let env = parakeet_rs::ort::init().with_name("atlas-voice").build().map_err(|e| e.to_string())?;
     let config = ExecutionConfig::new().with_environment(env).with_intra_threads(threads);
     let mut asr = ParakeetTDT::from_pretrained(dir, Some(config)).map_err(|e| e.to_string())?;
     // One short warm-up run, so the first real request doesn't pay for ONNX Runtime's setup.
@@ -968,7 +968,7 @@ mod tests {
     // A Voice with a stand-in engine (the test reads its jobs) and a short WAV in place of the microphone.
     fn voice() -> (Voice, Receiver<Job>, PathBuf) {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let wav = std::env::temp_dir().join(format!("jarvis-voice-test-{}-{}.wav", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let wav = std::env::temp_dir().join(format!("atlas-voice-test-{}-{}.wav", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         let spec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
         let mut w = hound::WavWriter::create(&wav, spec).expect("test wav");
         for i in 0..RATE / 2 {

@@ -31,7 +31,7 @@ fn hear(env: &str, line: &str, wait: Duration) -> Option<(bool, Vec<String>)> {
             wav
         }
     };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_jarvis-voice"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atlas-voice"))
         .args(["--model", &model, "--test-audio"])
         .arg(&wav)
         .arg("--wake")

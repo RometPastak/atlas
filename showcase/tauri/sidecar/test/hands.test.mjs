@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 if (!['darwin', 'win32'].includes(process.platform)) { console.log('hands tests: skipped (macOS and Windows only)'); process.exit(0); }
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-hands-test-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-hands-test-'));
 // A .mjs helper runs on this Node (tools.mjs), so the same fake works on Windows.
 const log = path.join(dir, 'calls.jsonl'), fake = path.join(dir, 'hands.mjs');
 fs.writeFileSync(fake, `import fs from 'node:fs'; const a = process.argv.slice(2);

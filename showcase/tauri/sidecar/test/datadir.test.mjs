@@ -11,8 +11,8 @@ process.env.JARVIS_DATA_DIR = path.join(TMP, 'import');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const { migrateData, moveOldRoot, dataPaths, DATA_DIR, CONFIG_PATH, JARVIS_DIR } = await import('../datadir.mjs');
 
-assert.equal(JARVIS_DIR, path.join(TMP, 'import', 'Jarvis'), 'JARVIS_DATA_DIR stands in for the home folder');
-assert.equal(DATA_DIR, path.join(TMP, 'import', 'Jarvis', 'Data'));
+assert.equal(JARVIS_DIR, path.join(TMP, 'import', 'Atlas'), 'JARVIS_DATA_DIR stands in for the home folder');
+assert.equal(DATA_DIR, path.join(TMP, 'import', 'Atlas', 'Data'));
 assert.equal(CONFIG_PATH, path.join(DATA_DIR, 'settings.json'));
 
 let n = 0;
@@ -126,15 +126,21 @@ const full = {
   assert.equal(t.run({ agent: true }).legacy, false, 'and the new place once it exists');
 }
 
-// dataPaths resolves once per folder, migrating JARVIS_DATA_DIR's old layout (sidekick/ beside Jarvis/).
+// Atlas: dataPaths resolves once per folder to <home>/Atlas and NEVER migrates or touches other apps' folders
+// (an old sidekick/ layout, ~/Roamies, Eric Tech's ~/Jarvis).
 {
   const base = path.join(TMP, 'env');
   fs.mkdirSync(path.join(base, 'sidekick'), { recursive: true });
   fs.writeFileSync(path.join(base, 'sidekick', 'memory.json'), memory);
   fs.writeFileSync(path.join(base, 'sidekick.json'), settings);
+  fs.mkdirSync(path.join(base, 'Jarvis', 'Data'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'Roamies'), { recursive: true });
   const p = dataPaths({ JARVIS_DATA_DIR: base });
-  assert.equal(p.dir, path.join(base, 'Jarvis', 'Data')); assert.ok(p.migrated);
-  assert.equal(fs.readFileSync(path.join(p.dir, 'settings.json'), 'utf8'), settings);
+  assert.equal(p.dir, path.join(base, 'Atlas', 'Data')); assert.ok(!p.migrated && !p.legacy);
+  assert.ok(!fs.existsSync(path.join(base, 'Atlas')), 'nothing is created until something is saved');
+  assert.equal(fs.readFileSync(path.join(base, 'sidekick', 'memory.json'), 'utf8'), memory, 'old layout left alone');
+  assert.deepEqual(fs.readdirSync(path.join(base, 'Jarvis')), ['Data'], "Eric's ~/Jarvis left alone");
+  assert.ok(fs.existsSync(path.join(base, 'Roamies')), '~/Roamies left alone');
   assert.equal(dataPaths({ JARVIS_DATA_DIR: base }), p, 'resolved once');
 }
 // Before the rename the folder was ~/Roamies: it becomes ~/Jarvis, whole, once; never over an existing ~/Jarvis.

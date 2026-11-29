@@ -22,7 +22,7 @@ thread_local! {
 }
 
 pub(crate) fn voice_binary() -> Option<PathBuf> {
-    helper_binary("jarvis-voice")
+    helper_binary("atlas-voice")
 }
 
 pub(crate) fn start_voice(app: &AppHandle) {

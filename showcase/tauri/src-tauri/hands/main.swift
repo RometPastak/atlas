@@ -2,16 +2,16 @@
 // press keys or click into it. One command per run; prints one JSON object. Runs as a child of Jarvis,
 // so macOS attributes Screen Recording and Accessibility to Jarvis.
 //
-//   jarvis-hands windows                      visible windows, front to back
-//   jarvis-hands capture <out.jpg> front|app:<name>|window:<id>|screen
-//   jarvis-hands locate front|app:<name>|window:<id>   which window that is, without capturing (for the animation)
-//   jarvis-hands select <out.png>             drag to choose an area (built-in macOS selection UI)
-//   jarvis-hands ui front|app:<name>          the window's buttons, fields, etc. with ids
-//   jarvis-hands act <json>                   {"app":"Brave","steps":[{"do":"focus","id":3},{"do":"type","text":"hi"}]}
-//   jarvis-hands trusted [--prompt]           Accessibility permission status
-//   jarvis-hands locate-control <target> <id>  where one control (from `ui`) is on screen, for pointing
-//   jarvis-hands screencheck                  takes (and deletes) one test screenshot: {"seen": true|false}
-//   jarvis-hands guide accessibility|screen [<Jarvis.app>] [--preview]  drag-me-in panel under System Settings (until stdin closes)
+//   atlas-hands windows                      visible windows, front to back
+//   atlas-hands capture <out.jpg> front|app:<name>|window:<id>|screen
+//   atlas-hands locate front|app:<name>|window:<id>   which window that is, without capturing (for the animation)
+//   atlas-hands select <out.png>             drag to choose an area (built-in macOS selection UI)
+//   atlas-hands ui front|app:<name>          the window's buttons, fields, etc. with ids
+//   atlas-hands act <json>                   {"app":"Brave","steps":[{"do":"focus","id":3},{"do":"type","text":"hi"}]}
+//   atlas-hands trusted [--prompt]           Accessibility permission status
+//   atlas-hands locate-control <target> <id>  where one control (from `ui`) is on screen, for pointing
+//   atlas-hands screencheck                  takes (and deletes) one test screenshot: {"seen": true|false}
+//   atlas-hands guide accessibility|screen [<Jarvis.app>] [--preview]  drag-me-in panel under System Settings (until stdin closes)
 import AppKit
 import ApplicationServices
 import CoreGraphics
@@ -34,7 +34,7 @@ let me = ProcessInfo.processInfo.processIdentifier
 let myParent = getppid()
 // Never point at Jarvis itself (its overlay windows cover every screen).
 func isJarvis(_ pid: pid_t) -> Bool {
-    pid == me || pid == myParent || NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.erictech.jarvis"
+    pid == me || pid == myParent || NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.rometpastak.atlas"
 }
 
 // ---------- windows ----------
@@ -1511,7 +1511,7 @@ func runGuide(_ rest: [String]) -> Never {
 // The user's own API keys (Fish Audio) live in their login keychain: encrypted at rest, locked with their Mac
 // login, and readable without a prompt only by this signed helper. A secret comes in on stdin and goes out on
 // stdout, never in arguments (other processes can read those).
-let secretService = "com.erictech.jarvis"
+let secretService = "com.rometpastak.atlas"
 func secretName(_ i: Int) -> String {
     guard args.count > i, args[i].range(of: "^[a-z0-9-]{1,40}$", options: .regularExpression) != nil else { fail("bad secret name") }
     return args[i]

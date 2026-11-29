@@ -135,11 +135,20 @@ export function migrateData({ base = baseDir(), old = oldBase(), agent = false, 
   return { ...paths, migrated: true };
 }
 
+// Atlas (modified 2026-11-29): its own folder, ~/Atlas, and NO migration. The migrations above move ~/Roamies and
+// ~/.gg/sidekick into ~/Jarvis; on a Mac that also runs Eric Tech's Jarvis.app those folders belong to that app, so
+// Atlas must never touch them. migrateData() stays for its tests and is not called.
+export const ROOT_NAME = 'Atlas';
+const atlasPaths = (base) => {
+  const root = path.join(base, ROOT_NAME);
+  return { root, dir: path.join(root, 'Data'), config: path.join(root, 'Data', 'settings.json'), legacy: false, migrated: false };
+};
+
 const cache = new Map();
-/** Paths for the current home (or JARVIS_DATA_DIR), migrating on first use; resolved once per folder. */
+/** Paths for the current home (or JARVIS_DATA_DIR); resolved once per folder. */
 export function dataPaths(env = process.env) {
   const base = baseDir(env);
-  if (!cache.has(base)) cache.set(base, migrateData({ base, old: oldBase(env), agent: !!env.JARVIS_AGENT }));
+  if (!cache.has(base)) cache.set(base, atlasPaths(base));
   return cache.get(base);
 }
 
