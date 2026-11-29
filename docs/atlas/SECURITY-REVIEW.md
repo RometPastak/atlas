@@ -1,0 +1,68 @@
+# Atlas base: security review
+
+Reviewed: EricTechPro/jarvis at `af7465f`, 2026-11-29. Four read-only passes (network egress, agent actions and permissions, native layer, build and supply chain), headline findings re-checked by hand. Nothing was built or run. Severity is for Romet's use on his own Mac; "before sharing" items only matter if Atlas is ever distributed.
+
+**Not covered:** the `@kenkaiiii/gg-core`, `gg-ai`, `gg-agent`, `ggcoder` 5.108.0 npm packages, which hold the provider HTTP clients, OAuth, keyless web search, the MCP client and the Claude Code binary download. They are not in this repo and need their own read (see Fix list, step 0). Also not covered: how the overlay and panel render model text (XSS surface).
+
+## What is good
+
+- No telemetry, analytics or crash reporting anywhere in the repo's code.
+- In-app updater is genuinely off (`src-tauri/src/main.rs:1698`, `:1704`; plugin not registered `:1926`; no feed or key). The 6-hourly "update check" is local IPC to that disabled function, not network.
+- No remote scripts or CDN assets; fonts are bundled; images reach the overlay as data URLs. Speech model pinned to one Hugging Face commit and SHA-256 checked (`sidecar/voicemodel.mjs:11-18`).
+- Claude Code brain is spawned locked down: `tools: []`, `settingSources: []`, `strictMcpConfig`, only bridge tools allowed (`sidecar/claudecode.mjs:347-356`). It does not load any CLAUDE.md or hooks from its folder.
+- Defaults hold: `allowActions:false`, `skipAllow:false` (`sidecar/sidekick.mjs:131`); `skipAllow` only works when actions are on.
+- Keys stored in the macOS Keychain, passed on stdin (`sidecar/secrets.mjs`).
+- No global key-swallowing: no `CGEventTapCreate` in Rust or Swift; modifier keys are polled.
+- npm lock: 404 entries, all registry.npmjs.org with integrity hashes. Cargo: all crates.io, exact pins, no git deps.
+
+## Findings
+
+### High
+
+| # | Finding | Where |
+|---|---|---|
+| H1 | No Content Security Policy and no Tauri capability file: every webview can call all 20 app commands; `sidecar_send` forwards any JSON to the agent. An injection into the overlay/panel = full control of an agent that can type, click and screenshot. | `src-tauri/tauri.conf.json:10,14`; no `capabilities/`; `src/main.rs:326-329` |
+| H2 | Prompt injection can exfiltrate with actions OFF: `read_file` + `web_fetch` / `open` / draw photo & favicon URLs reach any public host with no yes. Secret denylist misses `~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.gemini/`, Claude Desktop's config (MCP env keys). | `sidecar/safety.mjs:15-26`; `tools.mjs:1036-1063`; `draw.mjs:479-528` |
+| H3 | Model can create recurring unattended jobs with no confirmation (dormant until actions are on), and can answer an agent's yes/no on its own say-so. | `sidecar/tools.mjs:1141-1151`; `agents.mjs:568-572`; `sidekick.mjs:3126-3136` |
+| H4 | `npm ci` runs install scripts (opensrc, protobufjs, onnxruntime-node, koffi, node-pty …) and trusts a single publisher (`@kenkaiiii/*`) for most of the agent. | `sidecar/.npmrc`; `package-lock.json` |
+| H5 | `get.sh` installs the latest unsigned release with no checksum/signature and strips quarantine. | `get.sh:76,150-165` |
+
+### Medium
+
+| # | Finding | Where |
+|---|---|---|
+| M1 | With `skipAllow` on, protected paths (LaunchAgents, `~/.zshrc`, `Data/jobs.json`, `mcp.json`) fall to `cp`/`mv`/`tee`/`ln` as ASK → auto-yes. | `sidecar/safety.mjs:285-393` |
+| M2 | New-file writes need no yes and miss auto-run locations (`~/.config/git/config`, `~/.claude/settings.json`, `site-packages/*.pth`, oh-my-zsh custom, IPython startup). A new `AGENTS.md` / `skills/*/SKILL.md` in the notes folder is loaded as instructions with no screening. | `safety.mjs:34-44,147-148`; `secondbrain.mjs:13-355`; `skills.mjs:60-113` |
+| M3 | Persistent injection: `save_skill` has no confirmation; the automatic skill-learn and memory passes read tool results (web, screen). | `tools.mjs:1211`; `sidekick.mjs:1267-1283`; `brain.mjs:80-81` |
+| M4 | Risky-click gate is label-only: `click_at` by coordinates, `fill` + `key Return` send with no yes; HANDS_OFF misses IDE terminals and devtools. | `tools.mjs:878`; `hands/main.swift:1268-1276,1901` |
+| M5 | `open -a <any app>` works with actions off. | `tools.mjs:1052-1054` |
+| M6 | MCP trusts the server's `readOnlyHint`; saved local servers start at launch regardless of allowActions. | `safety.mjs:639`; `mcp.mjs:276-283`; `sidekick.mjs:3171` |
+| M7 | Gemini Live sends live mic audio, the full system prompt (memory, second brain, live state), screenshots and tool results to Google, on the `v1alpha` API; call stays open until ended. Chosen deliberately, but under-disclosed in PRIVACY.md. | `sidecar/live.mjs:23-27,166-168`; `livebrain.mjs:58`; `livecall.mjs:178-234` |
+| M8 | Silent fallbacks: web search to DuckDuckGo → Brave/Bing/Google with no off switch; Codex CLI model refresh hits OpenAI at every launch if Codex is installed. | `tools.mjs:232-237`; `sidekick.mjs:699-706,2978,3204` |
+| M9 | Skill install fetches from any https host before asking (asks only before writing). | `skills.mjs:178-262`; `tools.mjs:1190-1202` |
+| M10 | Esc grabbed system-wide while on screen; every Ctrl+Opt press opens the mic and mutes system audio. | `src/voice.rs:206-234`; `voice/main.swift:985-1006` |
+| M11 | Updater crate still compiled in; hardened runtime loosened for the whole bundle (allow-jit, unsigned-executable-memory). | `src-tauri/Cargo.toml:18`; `Jarvis.entitlements:10,12` |
+| M12 | CI actions not pinned by SHA; Tauri CLI version floats; `bundle.sh` prefers any `esbuild` on PATH. | `.github/workflows/*`; `release.yml:96`; `bundle.sh:7-11` |
+
+### Low
+
+`npm audit fix` / `go env -w` classed SAFE (`safety.mjs:243,247`); draw buttons send a hidden `value` as the user's words (`sidekick.mjs:1127`); `rawReadOnly` not enforced for act_in_app or MCP filesystem servers; VoiceStudio loopback on 127.0.0.1:3900 has no auth (`voicestudio.mjs:11,111`); Node can come from PATH / `JARVIS_NODE` (`src/sidecar.rs:7-21`); `JARVIS_FAKE_AGENT` imports any path (`agentrun.mjs:113`); fetch-node.sh checks SHA-256 but not the GPG signature.
+
+### Before sharing Atlas publicly
+
+- `@anthropic-ai/claude-agent-sdk` (proprietary) is bundled into `dist/sidekick.mjs` — fine for personal use, conflicts with AGPL redistribution. Mark it external.
+- Character looks imitate third-party IP: JARVIS (Marvel), "GlayOS" = GLaDOS (Valve), "Ultren" = Ultron (`sidekick.mjs:188-192`). Replace with Atlas's own.
+- Art and icons credited "Art by Ken Kai" carry no explicit licence — replace or get permission.
+- `beats/*.pcm` were generated with Fish Audio voices (`beats/make.mjs:1-3`) — re-record or drop.
+- `slides/` (third-party logos, personal photos, unlicensed fonts) is not used by the app — delete.
+- THIRD_PARTY_NOTICES.md is stale (versions, still says Roamies, misses tauri-plugin-dialog).
+
+## Fix list, in order
+
+0. **Read the `@kenkaiiii/*` packages** (install with `--ignore-scripts` into a throwaway folder, read the provider, OAuth, search and binary-download code). Decide: keep pinned, vendor, or replace.
+1. **Own identity:** product name Atlas, bundle id `com.rometpastak.atlas`, data folder `~/Atlas` (not `~/Jarvis`, which Eric's installed app uses — sharing it would mix and overwrite both apps' data).
+2. **H1:** strict CSP (`default-src 'self'`, no inline script where possible), a capabilities file granting each window only the commands it uses, validate `sidecar_send` message types in Rust.
+3. **H2/H3/M3/M5:** confirmation for `schedule_job`, `save_skill`, `answer_agent`, `open -a`; require a yes (or an allowlist) for `web_fetch` and model-chosen image URLs; add the missing secret paths; skill-learn pass off by default.
+4. **H4/M11/M12:** `ignore-scripts=true` in `.npmrc`, remove `tauri-plugin-updater`, pin esbuild/Tauri CLI, SHA-pin CI actions, delete `get.sh`/`get.ps1`.
+5. **M8:** settings to turn off keyless search fallback and the Codex probe; off by default in Private mode.
+6. **M1/M2/M6:** route `cp`/`mv`/`tee`/`ln`/`install` through `checkWrite`; extend NO_WRITE; screen notes-folder `AGENTS.md`/skills like installed skills; don't auto-start MCP servers with actions off.

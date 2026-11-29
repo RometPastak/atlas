@@ -1,3 +1,5 @@
+> **Atlas** — RometPastak's modified fork of EricTechPro/jarvis (af7465f), modified since 2026-11-29. See [FORK.md](FORK.md).
+
 <div align="center">
 
 <img src="docs/art/jarvis-orb.gif" width="180" alt="JARVIS, a glowing orb of light that ripples as it speaks">
