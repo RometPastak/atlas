@@ -566,7 +566,9 @@ let retryNext = null;
 const crewNow = () => (config.subagents ? activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null) : []);
 // Codex (headless) is an engine for subagents only, never the chat's model: checked once per panel open.
 let codexState = { ok: false, reason: 'Checking for the Codex CLI…' };
-const refreshCodex = () => probeCodex(resolveCodex()).then((st) => { const was = JSON.stringify(codexState); codexState = st; if (JSON.stringify(st) !== was) panel(); }, () => {});
+// Atlas (review M8): checking Codex asks OpenAI for its model list, so it runs only when "codex": true is set.
+const CODEX_OFF = { ok: false, reason: 'Codex is off in Atlas (set "codex": true in settings.json to use it).' };
+const refreshCodex = () => (config.codex !== true ? Promise.resolve(CODEX_OFF) : probeCodex(resolveCodex())).then((st) => { const was = JSON.stringify(codexState); codexState = st; if (JSON.stringify(st) !== was) panel(); }, () => {});
 const crewRunnable = (p, id) => (p === 'codex' ? codexState.ok && codexModels(codexState).some((m) => m.id === id) : runnableSpec(p, id));
 const hybridActive = () => !!config.hybrid && hybridOn(config.heavy);
 const runnableSpec = (p, id) => canRun(p, id) || (p === 'local' && !!signedIn.get('local') && !!parseLocalModelId(id ?? ''));

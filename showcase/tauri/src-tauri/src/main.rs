@@ -1707,60 +1707,12 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
     to_sidecar(app, &json!({ "type": "login_item_status", "supported": supported, "on": on, "approval": approval }));
 }
 
-/// Update checks are off: upstream releases must never replace this build, and there is no signing key or feed.
-/// To turn them on, set this to true, register tauri_plugin_updater in main() and add plugins.updater
-/// (pubkey, endpoints) to tauri.conf.json.
-const UPDATES_ENABLED: bool = false;
-
-/// Checks the signed update feed (latest.json on the newest GitHub release). With `install`, downloads,
-/// verifies the signature, swaps the app in place and restarts. Progress goes to the sidecar as update_status.
+/// Atlas (modified 2026-11-29, security review M11): there is no in-app updater at all. The tauri-plugin-updater
+/// crate is removed, so nothing in this build can download and swap in another one. Updates are reviewed source:
+/// `git fetch upstream`, read the diff, merge, rebuild (see FORK.md). The sidecar's update check always hears "off".
 fn update(app: &AppHandle, install: bool) {
-    use tauri_plugin_updater::UpdaterExt;
-    if !UPDATES_ENABLED {
-        to_sidecar(app, &json!({ "type": "update_status", "state": "off" }));
-        return;
-    }
-    let app = app.clone();
-    // Linux: only an AppImage can swap itself in place. A copy from a .deb or .rpm is told about the new version
-    // (page: true) and "install" opens the releases page instead.
-    #[cfg(target_os = "linux")]
-    let by_page = linux::appimage().is_none();
-    #[cfg(not(target_os = "linux"))]
-    let by_page = false;
-    tauri::async_runtime::spawn(async move {
-        let status = |state: &str, extra: Value| {
-            let mut m = json!({ "type": "update_status", "state": state });
-            if let (Some(m), Some(e)) = (m.as_object_mut(), extra.as_object()) {
-                m.extend(e.clone());
-            }
-            to_sidecar(&app, &m);
-        };
-        let found = match app.updater() {
-            Ok(u) => u.check().await,
-            Err(e) => Err(e),
-        };
-        match found {
-            Ok(None) => status("none", json!({})),
-            Ok(Some(u)) if !install => status("available", json!({ "version": u.version, "page": by_page })),
-            #[cfg(target_os = "linux")]
-            Ok(Some(u)) if by_page => {
-                linux::open_releases_page();
-                status("page", json!({ "version": u.version }));
-            }
-            Ok(Some(u)) => {
-                status("downloading", json!({ "version": u.version }));
-                match u.download_and_install(|_, _| {}, || {}).await {
-                    Ok(()) => {
-                        status("installed", json!({ "version": u.version }));
-                        tokio_sleep(Duration::from_millis(1500)).await;
-                        app.restart();
-                    }
-                    Err(e) => status("error", json!({ "error": e.to_string() })),
-                }
-            }
-            Err(e) => status("error", json!({ "error": e.to_string() })),
-        }
-    });
+    let _ = install;
+    to_sidecar(app, &json!({ "type": "update_status", "state": "off" }));
 }
 
 async fn tokio_sleep(d: Duration) {

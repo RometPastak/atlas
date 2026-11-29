@@ -26,28 +26,17 @@
 
 ## Install
 
-macOS and Linux:
+Atlas is built from source only. The original's one-line installers (`get.sh`, `get.ps1`) are removed: they installed the newest unsigned release with no integrity check. See [FORK.md](FORK.md).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/EricTechPro/jarvis/main/get.sh | bash
-```
-
-Windows (PowerShell):
-
-```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/EricTechPro/jarvis/main/get.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
-```
-
-Build from source instead:
-
-```bash
-git clone https://github.com/EricTechPro/jarvis.git
-cd jarvis/showcase/tauri
-(cd sidecar && npm ci && npm test)
+git clone https://github.com/RometPastak/atlas.git
+cd atlas/showcase/tauri
+(cd sidecar && npm ci && npm test)   # .npmrc sets ignore-scripts: no dependency install scripts run
 ./build.sh
 ```
 
-- Needs Rust, Node.js 22+, [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+- Needs Rust, Node.js 22+ (24 recommended), Tauri CLI 2.x (`cargo install tauri-cli --version "^2" --locked`), [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+- Atlas keeps its data in `~/Atlas` and never touches `~/Jarvis` (Eric Tech's Jarvis) or `~/Roamies`.
 
 ## How it works
 
