@@ -2,7 +2,24 @@
 
 Reviewed: EricTechPro/jarvis at `af7465f`, 2026-11-29. Four read-only passes (network egress, agent actions and permissions, native layer, build and supply chain), headline findings re-checked by hand. Nothing was built or run. Severity is for Romet's use on his own Mac; "before sharing" items only matter if Atlas is ever distributed.
 
-**Not covered:** the `@kenkaiiii/gg-core`, `gg-ai`, `gg-agent`, `ggcoder` 5.108.0 npm packages, which hold the provider HTTP clients, OAuth, keyless web search, the MCP client and the Claude Code binary download. They are not in this repo and need their own read (see Fix list, step 0). Also not covered: how the overlay and panel render model text (XSS surface).
+**Covered in Phase 0 (below):** the `@kenkaiiii/*` 5.108.0 npm packages that hold the provider clients, OAuth, web search, the MCP client and the Claude Code binary download. **Not covered:** how the overlay and panel render model text (XSS surface), and the Claude Code binary itself.
+
+## Phase 0: the @kenkaiiii packages (2026-11-29)
+
+Downloaded from registry.npmjs.org with no install scripts run; all six tarballs match the lockfile's sha512 (`agent-home-sdk` 0.3.8, `gg-agent`/`gg-ai`/`gg-core`/`ggcoder` 5.108.0, `ink` 6.8.0-gg.2); none declares an install script. Reviewed what Atlas imports: gg-core (auth, models, paths, Claude Code binary), gg-ai (providers, redaction), gg-agent (agent loop), and only the `ggcoder/web` and `ggcoder/mcp` entry points plus their import closure (36 files). The ggcoder terminal UI and `ink` are not imported.
+
+**Verdict: keep all pinned at 5.108.0, with the patches P1–P3 in Atlas's own code.**
+
+Clean: no telemetry, analytics, remote config, licence or version checks, or beacons to the author in the paths Atlas uses. No eval / `new Function` / obfuscation / blobs. Tokens in `~/.gg/auth.json` written atomically, mode 0600. The Claude Code binary comes from `registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64-0.3.321.tgz`, pinned (Claude Code 2.1.321), with a hard-coded sha512 checked before use. Never reads `~/.claude`, `~/.codex`, `~/.gemini`, keychains or browser data. gg-agent is a neutral loop with no tools of its own; it runs host tools directly, so Atlas's gates must stay inside each tool's `execute`. web_fetch: ≤5 redirects re-checked per hop by Atlas's DNS-resolving `guardFetch`, 5 MB cap, local Markdown conversion. The Anthropic side search talks only to Anthropic.
+
+| # | Finding | Where |
+|---|---|---|
+| P1 | Claude Code inside Atlas runs with its telemetry and error reporting on: `claudeCodeEnv()` passes `process.env` and sets only `CLAUDE_CONFIG_DIR` and `DISABLE_AUTOUPDATER`; Atlas adds nothing. **Fix:** add `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` in `claudeCodeRoute`. | gg-core `chunk-T367MVTP.js:385-397`; `sidecar/sidekick.mjs:963-966` |
+| P2 | Web search falls back to DuckDuckGo → DuckDuckGo Lite → Brave → Bing → Google (spoofed browser user-agent) whenever the Anthropic side search is unavailable or throws; Atlas passes no network policy. **Fix:** pass a policy, or refuse instead of falling back (Private mode: always refuse). | ggcoder `dist/tools/web-search.js:25,362-391,896`; `sidecar/tools.mjs:1032` |
+| P3 | Every stdio MCP server inherits the sidecar's whole environment. `npx`/`uvx` servers download and run code on connect; the pre-launch threat check sends the package name to osv.dev / npm / PyPI. **Fix:** pass a scrubbed env; refuse `npx -y` / `uvx` unless pinned and approved. | ggcoder `mcp/client.js:639`; `package-threats.js:26-31,1310`; `resolve-stdio.js:338` |
+| P4 | MCP OAuth tokens in plaintext `~/.gg/mcp-auth.json` (0600 only on create), shared with GG Coder; callback on fixed 127.0.0.1:41999 (state + PKCE checked). Atlas's `~/.gg` state is outside its data folder. | gg-core `chunk-GXOFTHM5.js:16`; ggcoder `oauth-provider.js:4,31` |
+| P5 | Unused exports that would phone out if ever imported: `createAutoUpdater` (npm registry hourly + `npm install -g`), `TelegramBot`, `transcribeVoice` (Hugging Face). **Fix:** CI grep that fails on these names. | gg-core `dist/index.js:1196,1497,1540-1600` |
+| P6 | Low: optional `GGAI_DUMP_REQUEST` writes full prompts to `/tmp`; ChatGPT sign-in (opt-in) sends a persistent host id; MiniMax/Xiaomi keys probed against several regions incl. CN (only if chosen). | gg-ai `dist/index.js:2933-2941`; gg-core `chunk-T367MVTP.js:585-860,1358-1436` |
 
 ## What is good
 
@@ -59,10 +76,10 @@ Reviewed: EricTechPro/jarvis at `af7465f`, 2026-11-29. Four read-only passes (ne
 
 ## Fix list, in order
 
-0. **Read the `@kenkaiiii/*` packages** (install with `--ignore-scripts` into a throwaway folder, read the provider, OAuth, search and binary-download code). Decide: keep pinned, vendor, or replace.
+0. ~~Read the `@kenkaiiii/*` packages~~ Done 2026-11-29: keep pinned (see Phase 0).
 1. **Own identity:** product name Atlas, bundle id `com.rometpastak.atlas`, data folder `~/Atlas` (not `~/Jarvis`, which Eric's installed app uses — sharing it would mix and overwrite both apps' data).
 2. **H1:** strict CSP (`default-src 'self'`, no inline script where possible), a capabilities file granting each window only the commands it uses, validate `sidecar_send` message types in Rust.
 3. **H2/H3/M3/M5:** confirmation for `schedule_job`, `save_skill`, `answer_agent`, `open -a`; require a yes (or an allowlist) for `web_fetch` and model-chosen image URLs; add the missing secret paths; skill-learn pass off by default.
 4. **H4/M11/M12:** `ignore-scripts=true` in `.npmrc`, remove `tauri-plugin-updater`, pin esbuild/Tauri CLI, SHA-pin CI actions, delete `get.sh`/`get.ps1`.
-5. **M8:** settings to turn off keyless search fallback and the Codex probe; off by default in Private mode.
+5. **M8 / P1–P3:** Claude Code telemetry off (P1); web search refuses instead of falling back to keyless engines (P2); scrubbed env and no unpinned `npx`/`uvx` for MCP (P3); setting to turn off the Codex probe, off in Private mode. Add the P5 CI grep.
 6. **M1/M2/M6:** route `cp`/`mv`/`tee`/`ln`/`install` through `checkWrite`; extend NO_WRITE; screen notes-folder `AGENTS.md`/skills like installed skills; don't auto-start MCP servers with actions off.
