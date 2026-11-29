@@ -31,7 +31,7 @@ Atlas is Romet's own voice assistant for his Mac. It starts from Eric Tech's Jar
 - ~~Read the `@kenkaiiii/*` packages~~ Done 2026-11-29: keep pinned, patch P1–P3 in Phase 1.
 - Build tools installed 2026-11-29: Node 24.22.3 (Homebrew node@24, keg-only), Rust 1.100.1 (rustup). Tauri CLI still to install, pinned.
 
-**Phase 1 — Make it Atlas and make it safe** (first build)
+**Phase 1 — Make it Atlas and make it safe** (first build) — done 2026-11-30 on `atlas-phase1`, see SECURITY-REVIEW.md "Phase 1 status"
 - Rename to Atlas: product name, bundle id `com.rometpastak.atlas`, data folder `~/Atlas`, sign-in pages, voice helper names.
 - Review fix list steps 2–6.
 - Build from source, run, sign in to Claude and add a Gemini key.

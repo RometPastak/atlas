@@ -83,3 +83,22 @@ Clean: no telemetry, analytics, remote config, licence or version checks, or bea
 4. **H4/M11/M12:** `ignore-scripts=true` in `.npmrc`, remove `tauri-plugin-updater`, pin esbuild/Tauri CLI, SHA-pin CI actions, delete `get.sh`/`get.ps1`.
 5. **M8 / P1–P3:** Claude Code telemetry off (P1); web search refuses instead of falling back to keyless engines (P2); scrubbed env and no unpinned `npx`/`uvx` for MCP (P3); setting to turn off the Codex probe, off in Private mode. Add the P5 CI grep.
 6. **M1/M2/M6:** route `cp`/`mv`/`tee`/`ln`/`install` through `checkWrite`; extend NO_WRITE; screen notes-folder `AGENTS.md`/skills like installed skills; don't auto-start MCP servers with actions off.
+
+## Phase 1 status (2026-11-30, branch `atlas-phase1`)
+
+| Step | Status |
+|---|---|
+| 1. Own identity | **Done.** Atlas, `com.rometpastak.atlas`, data in `~/Atlas`, no migrations from `~/Jarvis` / `~/Roamies` / `~/.gg/sidekick`; helpers `atlas-*`; own keychain service. |
+| 2. H1 webviews | **Done.** Strict CSP; app manifest + per-window capabilities (overlay 7, panel 3, guide 13 of 20 commands); `sidecar_send` allows each window only its own message types, overlay menu only "stop". |
+| 3. H2/H3/M3/M5/M9 | **Done.** Always-asked: web_fetch (per site per session), schedule_job, save_skill, install_skill (before download and before save), open with a named app, answer_agent yes. Model-picked picture URLs: Wikimedia only, DNS-checked. Missing secret paths added. Skill learning off by default. |
+| 4. H4/H5/M11/M12 | **Mostly done.** `ignore-scripts=true`; updater crate removed (and with it the Rust HTTP/TLS stack); `get.sh`/`get.ps1` deleted; Tauri CLI pinned at 2.13.0 locally; bundle.sh prefers the locked esbuild. **Open:** CI actions not SHA-pinned (CI is not used for Atlas builds). |
+| 5. M8 / P1–P3 | **Done.** Claude Code telemetry/error reporting/non-essential traffic off; web search never uses keyless engines; local MCP servers get Atlas's keys blanked; npx/uvx/pipx need an exact version; Codex probe only with `"codex": true`. |
+| 6. M1/M2/M6 | **Partly.** NO_WRITE extended (M2). **Open:** `cp`/`mv`/`tee`/`ln` through `checkWrite` (M1); screening notes-folder `AGENTS.md`/skills (M2); MCP auto-start with actions off (M6). |
+
+**Known limitations after Phase 1**
+- Sign-ins are shared with Eric Tech's Jarvis and GG Coder in `~/.gg/auth.json` (gg-core hard-codes `~/.gg`; no override). Signing out in one signs out the others.
+- The overlay can still answer yes/no cards: that is its job. A script injected there could say yes to a pending question; the CSP and the absence of model text in `innerHTML` are what stand in the way.
+- With no Anthropic side search, web_search answers "No search results … add a search engine host to the networkAllow setting". Atlas has no such setting; the honest answer is "sign in to Claude".
+- Hardened-runtime entitlements (allow-jit, unsigned executable memory) still cover the whole bundle (M11, second half).
+- Builds are ad-hoc signed (no Developer ID on this Mac), so macOS may ask for permissions again after a rebuild.
+- Low items from the first review are unchanged.
